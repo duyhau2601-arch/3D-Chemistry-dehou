@@ -1,0 +1,1630 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mô phỏng 3D: Xen phủ Orbital (σ, π) & Lai hóa (sp, sp², sp³) - Hóa học 10</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Font: Inter (Full Vietnamese support) -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- Three.js r128 -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #0b1120;
+            color: #f8fafc;
+            overflow: hidden;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        /* Custom scrollbar for sidebar */
+        .custom-scroll::-webkit-scrollbar {
+            width: 6px;
+        }
+        .custom-scroll::-webkit-scrollbar-track {
+            background: rgba(15, 23, 42, 0.6);
+        }
+        .custom-scroll::-webkit-scrollbar-thumb {
+            background: rgba(71, 85, 105, 0.7);
+            border-radius: 9999px;
+        }
+        .custom-scroll::-webkit-scrollbar-thumb:hover {
+            background: rgba(100, 116, 139, 0.9);
+        }
+        /* Custom range slider */
+        input[type="range"] {
+            -webkit-appearance: none;
+            appearance: none;
+            background: rgba(51, 65, 85, 0.8);
+            height: 6px;
+            border-radius: 9999px;
+            outline: none;
+        }
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 18px;
+            height: 18px;
+            border-radius: 50%;
+            background: #38bdf8;
+            border: 2px solid #e0f2fe;
+            cursor: pointer;
+            box-shadow: 0 0 10px rgba(56, 189, 248, 0.7);
+            transition: transform 0.15s ease;
+        }
+        input[type="range"]::-webkit-slider-thumb:hover {
+            transform: scale(1.15);
+        }
+        /* 3D projected labels */
+        .label-3d {
+            position: absolute;
+            transform: translate(-50%, -50%);
+            pointer-events: none;
+            white-space: nowrap;
+            transition: opacity 0.2s ease;
+            z-index: 10;
+        }
+        #canvas-container {
+            background: radial-gradient(circle at 50% 45%, #16223d 0%, #0b1120 75%);
+        }
+    </style>
+</head>
+<body class="h-screen w-screen flex flex-col overflow-hidden">
+
+    <!-- ==================== TOP NAVIGATION BAR ==================== -->
+    <header class="h-16 bg-slate-900/95 border-b border-slate-700/80 px-3 sm:px-5 flex items-center justify-between gap-2 z-30 shrink-0 shadow-lg">
+        <!-- Brand & Title -->
+        <div class="flex items-center gap-3 min-w-0">
+            <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-sky-400 to-indigo-600 flex items-center justify-center shadow-md shadow-sky-500/20 shrink-0">
+                <svg class="w-5 h-5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                    <circle cx="12" cy="12" r="2.5" fill="currentColor"/>
+                    <ellipse cx="12" cy="12" rx="10" ry="4.2" transform="rotate(30 12 12)"/>
+                    <ellipse cx="12" cy="12" rx="10" ry="4.2" transform="rotate(-30 12 12)"/>
+                    <ellipse cx="12" cy="12" rx="10" ry="4.2" transform="rotate(90 12 12)"/>
+                </svg>
+            </div>
+            <div class="hidden md:block truncate">
+                <h1 class="text-sm lg:text-base font-bold text-slate-100 leading-tight truncate">Mô phỏng 3D Liên kết Hóa học</h1>
+                <p class="text-xs text-sky-400 font-medium">Hóa học 10 · Chương trình GDPT 2018</p>
+            </div>
+        </div>
+
+        <!-- 2 Main Tabs -->
+        <nav class="flex items-center bg-slate-800/90 p-1 rounded-xl border border-slate-700/70 gap-1">
+            <button id="tab-overlap" onclick="switchTab('overlap')"
+                class="px-3 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all duration-200 flex items-center gap-1.5 bg-sky-500 text-slate-950 shadow-md shadow-sky-500/30">
+                <span>1. Xen phủ Orbital (σ &amp; π)</span>
+            </button>
+            <button id="tab-hybrid" onclick="switchTab('hybrid')"
+                class="px-3 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all duration-200 flex items-center gap-1.5 text-slate-300 hover:text-white hover:bg-slate-700/60">
+                <span>2. Lai hóa Orbital (sp, sp², sp³)</span>
+            </button>
+        </nav>
+
+        <!-- Toggle Sidebar Button -->
+        <button id="btn-toggle-sidebar" onclick="toggleSidebar()"
+            class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600/80 text-xs sm:text-sm font-medium text-slate-200 flex items-center gap-2 transition-all shrink-0"
+            title="Ẩn/Hiện bảng điều khiển để phóng rộng khung 3D">
+            <svg class="w-4 h-4 text-sky-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h10"/>
+            </svg>
+            <span id="sidebar-btn-text" class="hidden sm:inline">Ẩn bảng điều khiển</span>
+        </button>
+    </header>
+
+    <!-- ==================== MAIN WORKSPACE ==================== -->
+    <div class="flex-1 flex relative overflow-hidden">
+
+        <!-- LEFT CONTROL PANEL (SIDEBAR) -->
+        <aside id="sidebar" class="w-80 lg:w-96 bg-slate-900/95 border-r border-slate-700/80 flex flex-col z-20 transition-all duration-300 shrink-0 overflow-hidden">
+            <div class="flex-1 overflow-y-auto custom-scroll p-4 space-y-5">
+
+                <!-- ===== TAB 1 CONTROLS: OVERLAP ===== -->
+                <div id="panel-overlap" class="space-y-5">
+                    <div>
+                        <h2 class="text-xs font-bold uppercase tracking-wider text-sky-400 mb-2.5 flex items-center gap-2">
+                            <span class="w-2 h-2 rounded-full bg-sky-400"></span>
+                            Chọn kịch bản xen phủ (6 mô hình)
+                        </h2>
+                        <div class="grid grid-cols-1 gap-2" id="overlap-scenarios">
+                            <!-- Buttons injected by JS -->
+                        </div>
+                    </div>
+
+                    <!-- Distance Slider & Animation -->
+                    <div class="bg-slate-800/70 rounded-2xl p-3.5 border border-slate-700/70 space-y-3">
+                        <div class="flex items-center justify-between">
+                            <label class="text-xs font-semibold text-slate-200">Khoảng cách giữa 2 hạt nhân</label>
+                            <span id="dist-label" class="text-xs font-bold px-2 py-0.5 rounded-md bg-sky-500/20 text-sky-300">Đang liên kết</span>
+                        </div>
+                        <input id="slider-dist" type="range" min="0" max="100" value="100" class="w-full" oninput="onDistSlider(this.value)">
+                        <div class="flex justify-between text-[11px] text-slate-400">
+                            <span>Tách rời</span>
+                            <span>Tiến lại gần</span>
+                            <span>Tạo liên kết</span>
+                        </div>
+                        <button id="btn-anim-overlap" onclick="toggleOverlapAnim()"
+                            class="w-full py-2.5 px-3 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-xs sm:text-sm transition-all flex items-center justify-center gap-2 shadow-md shadow-sky-500/20">
+                            <span id="anim-overlap-icon">▶</span>
+                            <span id="anim-overlap-text">Phát hoạt ảnh tiến lại gần</span>
+                        </button>
+                    </div>
+
+                    <!-- Bond Rotation Test -->
+                    <div class="bg-slate-800/70 rounded-2xl p-3.5 border border-slate-700/70 space-y-2.5">
+                        <div class="flex items-center justify-between">
+                            <span class="text-xs font-semibold text-slate-200">Thí nghiệm kiểm chứng</span>
+                            <span class="text-[11px] text-amber-400 font-medium">Quay quanh trục</span>
+                        </div>
+                        <button id="btn-bond-rotate" onclick="toggleBondRotate()"
+                            class="w-full py-2.5 px-3 rounded-xl bg-slate-700 hover:bg-slate-600 border border-slate-600 text-slate-100 font-semibold text-xs sm:text-sm transition-all flex items-center justify-center gap-2">
+                            <span>🔄</span>
+                            <span id="bond-rotate-text">Kiểm chứng sự quay quanh trục liên kết</span>
+                        </button>
+                        <p class="text-[11px] text-slate-400 leading-relaxed">
+                            Quan sát vùng xen phủ khi nguyên tử bên phải xoay quanh trục nối 2 hạt nhân.
+                        </p>
+                    </div>
+
+                    <!-- Display Toggles -->
+                    <div class="bg-slate-800/70 rounded-2xl p-3.5 border border-slate-700/70 space-y-2.5">
+                        <h3 class="text-xs font-bold uppercase tracking-wider text-slate-400">Tùy chọn hiển thị</h3>
+                        <label class="flex items-center justify-between cursor-pointer py-1">
+                            <span class="text-xs sm:text-sm text-slate-200">Hiện trục nối hạt nhân</span>
+                            <input type="checkbox" id="chk-axis" checked onchange="updateOverlapVisibility()" class="w-4 h-4 accent-sky-500 rounded cursor-pointer">
+                        </label>
+                        <label class="flex items-center justify-between cursor-pointer py-1">
+                            <span class="text-xs sm:text-sm text-slate-200">Hiện nhãn hạt nhân &amp; vùng xen phủ</span>
+                            <input type="checkbox" id="chk-labels" checked onchange="updateOverlapVisibility()" class="w-4 h-4 accent-sky-500 rounded cursor-pointer">
+                        </label>
+                        <label class="flex items-center justify-between cursor-pointer py-1">
+                            <span class="text-xs sm:text-sm text-slate-200">Chế độ xuyên thấu (Wireframe)</span>
+                            <input type="checkbox" id="chk-wireframe" onchange="updateWireframe()" class="w-4 h-4 accent-sky-500 rounded cursor-pointer">
+                        </label>
+                    </div>
+                </div>
+
+                <!-- ===== TAB 2 CONTROLS: HYBRIDIZATION ===== -->
+                <div id="panel-hybrid" class="space-y-5 hidden">
+                    <!-- Hybrid Type Selector -->
+                    <div>
+                        <h2 class="text-xs font-bold uppercase tracking-wider text-emerald-400 mb-2.5 flex items-center gap-2">
+                            <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+                            Chọn kiểu lai hóa &amp; ví dụ phân tử
+                        </h2>
+                        <div class="grid grid-cols-3 gap-1.5 mb-3">
+                            <button id="hyb-type-sp" onclick="selectHybridType('sp')" class="py-2 rounded-xl text-xs font-bold border transition-all bg-emerald-500 text-slate-950 border-emerald-400">sp (180°)</button>
+                            <button id="hyb-type-sp2" onclick="selectHybridType('sp2')" class="py-2 rounded-xl text-xs font-bold border transition-all bg-slate-800 text-slate-300 border-slate-700 hover:bg-slate-700">sp² (120°)</button>
+                            <button id="hyb-type-sp3" onclick="selectHybridType('sp3')" class="py-2 rounded-xl text-xs font-bold border transition-all bg-slate-800 text-slate-300 border-slate-700 hover:bg-slate-700">sp³ (109,5°)</button>
+                        </div>
+                        <div id="hybrid-examples" class="grid grid-cols-1 gap-2">
+                            <!-- Molecule example buttons injected by JS -->
+                        </div>
+                    </div>
+
+                    <!-- Hybridization Process Slider -->
+                    <div class="bg-slate-800/70 rounded-2xl p-3.5 border border-slate-700/70 space-y-3">
+                        <div class="flex items-center justify-between">
+                            <label class="text-xs font-semibold text-slate-200">Quá trình tổ hợp lai hóa</label>
+                            <span id="hyb-pct-label" class="text-xs font-bold px-2 py-0.5 rounded-md bg-emerald-500/20 text-emerald-300">100%</span>
+                        </div>
+                        <input id="slider-hyb" type="range" min="0" max="100" value="100" class="w-full" oninput="onHybSlider(this.value)">
+                        <div class="flex justify-between text-[11px] text-slate-400">
+                            <span>AO s, p thuần (0%)</span>
+                            <span>AO lai hóa (100%)</span>
+                        </div>
+                        <button id="btn-anim-hyb" onclick="toggleHybAnim()"
+                            class="w-full py-2.5 px-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs sm:text-sm transition-all flex items-center justify-center gap-2 shadow-md shadow-emerald-500/20">
+                            <span id="anim-hyb-icon">▶</span>
+                            <span id="anim-hyb-text">Chạy hoạt ảnh lai hóa</span>
+                        </button>
+                    </div>
+
+                    <!-- Display Toggles for Hybridization -->
+                    <div class="bg-slate-800/70 rounded-2xl p-3.5 border border-slate-700/70 space-y-2">
+                        <h3 class="text-xs font-bold uppercase tracking-wider text-slate-400 mb-1">Tùy chọn hiển thị</h3>
+                        <label class="flex items-center justify-between cursor-pointer py-1">
+                            <span class="text-xs sm:text-sm text-slate-200">Hiện cung đo góc liên kết</span>
+                            <input type="checkbox" id="chk-angle" checked onchange="updateHybridVisibility()" class="w-4 h-4 accent-emerald-500 rounded cursor-pointer">
+                        </label>
+                        <label class="flex items-center justify-between cursor-pointer py-1">
+                            <span class="text-xs sm:text-sm text-slate-200">Hiện khung hình học</span>
+                            <input type="checkbox" id="chk-frame" checked onchange="updateHybridVisibility()" class="w-4 h-4 accent-emerald-500 rounded cursor-pointer">
+                        </label>
+                        <label class="flex items-center justify-between cursor-pointer py-1">
+                            <span class="text-xs sm:text-sm text-slate-200">Hiện nguyên tử liên kết</span>
+                            <input type="checkbox" id="chk-atoms" checked onchange="updateHybridVisibility()" class="w-4 h-4 accent-emerald-500 rounded cursor-pointer">
+                        </label>
+                        <label class="flex items-center justify-between cursor-pointer py-1">
+                            <span class="text-xs sm:text-sm text-slate-200">Hiện AO p chưa lai hóa</span>
+                            <input type="checkbox" id="chk-unhyb-p" checked onchange="updateHybridVisibility()" class="w-4 h-4 accent-emerald-500 rounded cursor-pointer">
+                        </label>
+                        <label class="flex items-center justify-between cursor-pointer py-1">
+                            <span class="text-xs sm:text-sm text-slate-200">Hiện cặp electron riêng</span>
+                            <input type="checkbox" id="chk-lonepair" checked onchange="updateHybridVisibility()" class="w-4 h-4 accent-emerald-500 rounded cursor-pointer">
+                        </label>
+                    </div>
+                </div>
+
+            </div>
+        </aside>
+
+        <!-- ==================== 3D INTERACTIVE VIEWPORT ==================== -->
+        <main id="canvas-container" class="flex-1 relative overflow-hidden cursor-grab active:cursor-grabbing">
+            <!-- Three.js WebGL Canvas mounts here -->
+            <div id="labels-layer" class="absolute inset-0 pointer-events-none overflow-hidden"></div>
+
+            <!-- Rotation Verification Status Banner (Hidden by default) -->
+            <div id="rotation-banner" class="hidden absolute top-4 left-1/2 -translate-x-1/2 z-20 px-4 py-2.5 rounded-2xl border backdrop-blur-md shadow-xl flex items-center gap-2.5 max-w-md text-center transition-all">
+                <span id="rotation-banner-icon" class="text-lg">⚠️</span>
+                <span id="rotation-banner-text" class="text-xs sm:text-sm font-bold"></span>
+            </div>
+
+            <!-- Top-Right 3D View Controls -->
+            <div class="absolute top-4 right-4 z-20 flex flex-col sm:flex-row gap-2">
+                <button onclick="resetCamera()"
+                    class="px-3 py-2 rounded-xl bg-slate-900/80 hover:bg-slate-800 border border-slate-700/80 backdrop-blur-md text-xs font-semibold text-slate-200 flex items-center gap-1.5 shadow-lg transition-all">
+                    <span>🎯</span>
+                    <span>Đặt lại góc nhìn</span>
+                </button>
+                <button id="btn-autorotate" onclick="toggleAutoRotate()"
+                    class="px-3 py-2 rounded-xl bg-slate-900/80 hover:bg-slate-800 border border-slate-700/80 backdrop-blur-md text-xs font-semibold text-slate-200 flex items-center gap-1.5 shadow-lg transition-all">
+                    <span>🌀</span>
+                    <span id="autorotate-text">Tự xoay mô hình</span>
+                </button>
+            </div>
+
+            <!-- Bottom-Right Interaction Hint -->
+            <div class="hidden sm:flex absolute bottom-4 right-4 z-20 px-3 py-1.5 rounded-xl bg-slate-900/70 border border-slate-700/60 backdrop-blur-sm text-[11px] text-slate-400 items-center gap-2 pointer-events-none">
+                <span>🖱️ Kéo chuột để xoay 360°</span>
+                <span>•</span>
+                <span>Cuộn để thu phóng</span>
+            </div>
+
+            <!-- Bottom-Left Knowledge Card -->
+            <div id="info-card" class="absolute bottom-4 left-4 z-20 w-[calc(100%-2rem)] sm:w-96 bg-slate-900/88 border border-slate-700/80 backdrop-blur-md rounded-2xl p-4 shadow-2xl transition-all">
+                <div class="flex items-start justify-between gap-2 mb-2">
+                    <div>
+                        <span id="info-badge" class="inline-block text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md bg-sky-500/20 text-sky-300 mb-1">Liên kết σ</span>
+                        <h3 id="info-title" class="text-sm sm:text-base font-bold text-white leading-snug">Xen phủ trục s–s</h3>
+                    </div>
+                    <button onclick="toggleInfoCard()" class="text-slate-400 hover:text-white p-1 rounded-lg hover:bg-slate-800 transition-colors" title="Thu gọn/Mở rộng">
+                        <svg id="info-chevron" class="w-4 h-4 transition-transform" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/>
+                        </svg>
+                    </button>
+                </div>
+                <div id="info-body" class="space-y-2 text-xs text-slate-300">
+                    <div class="grid grid-cols-2 gap-2 bg-slate-800/70 rounded-xl p-2.5 border border-slate-700/50">
+                        <div>
+                            <span class="text-[10px] text-slate-400 block">Phân tử minh họa</span>
+                            <span id="info-molecule" class="font-semibold text-sky-300">Hydrogen (H₂)</span>
+                        </div>
+                        <div>
+                            <span class="text-[10px] text-slate-400 block">Góc / Số liên kết</span>
+                            <span id="info-stats" class="font-semibold text-amber-300">1 liên kết σ</span>
+                        </div>
+                    </div>
+                    <p id="info-desc" class="leading-relaxed text-slate-300">
+                        Hai orbital 1s hình cầu xen phủ dọc theo trục nối 2 hạt nhân tạo 1 vùng mật độ electron cao nằm ngay trên trục nối.
+                    </p>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <!-- ==================== APPLICATION LOGIC ==================== -->
+    <script>
+    // =========================================================================
+    // 1. DATA DEFINITIONS (GDPT 2018 STANDARD NOMENCLATURE)
+    // =========================================================================
+    const OVERLAP_SCENARIOS = [
+        {
+            id: 'ss',
+            name: 'Xen phủ trục s–s (H₂)',
+            sub: 'Liên kết đơn · 1 liên kết σ',
+            badge: 'Xen phủ trục (σ)',
+            molecule: 'Hydrogen (H₂)',
+            stats: '1 liên kết σ · 0 liên kết π',
+            desc: 'Hai AO 1s hình cầu của hai nguyên tử H xen phủ dọc theo trục nối hai hạt nhân, tạo 1 vùng xen phủ bền vững ngay trên trục nối.',
+            hasPi: false
+        },
+        {
+            id: 'sp',
+            name: 'Xen phủ trục s–p (HCl)',
+            sub: 'Liên kết đơn · 1 liên kết σ',
+            badge: 'Xen phủ trục (σ)',
+            molecule: 'Hydrogen chloride (HCl)',
+            stats: '1 liên kết σ · 0 liên kết π',
+            desc: 'AO 1s của nguyên tử H xen phủ dọc theo trục với 1 AO 3p của nguyên tử Cl tạo liên kết cộng hóa trị σ.',
+            hasPi: false
+        },
+        {
+            id: 'pp_sigma',
+            name: 'Xen phủ trục p–p (Cl₂)',
+            sub: 'Liên kết đơn · 1 liên kết σ',
+            badge: 'Xen phủ trục (σ)',
+            molecule: 'Chlorine (Cl₂)',
+            stats: '1 liên kết σ · 0 liên kết π',
+            desc: 'Hai AO 3p của hai nguyên tử Cl hướng dọc theo trục nối hạt nhân và xen phủ đầu-đầu tạo liên kết σ bền vững.',
+            hasPi: false
+        },
+        {
+            id: 'pp_pi',
+            name: 'Xen phủ bên p–p (Liên kết π)',
+            sub: '2 vùng xen phủ trên & dưới trục',
+            badge: 'Xen phủ bên (π)',
+            molecule: 'Mô hình 2 AO p song song',
+            stats: '1 liên kết π (2 vùng xen phủ)',
+            desc: 'Hai AO p có trục song song nhau và vuông góc với trục nối hạt nhân xen phủ bên, tạo 2 vùng xen phủ ở phía trên và phía dưới trục nối.',
+            hasPi: true
+        },
+        {
+            id: 'c2h4',
+            name: 'Liên kết đôi C=C · Ethylene (C₂H₄)',
+            sub: '1 liên kết σ + 1 liên kết π (C=C)',
+            badge: 'Liên kết đôi (σ + π)',
+            molecule: 'Ethylene (C₂H₄)',
+            stats: 'Tổng: 5 σ và 1 π (C=C: 1 σ, 1 π)',
+            desc: 'Giữa 2 nguyên tử C có 1 liên kết σ trên trục nối (sp²–sp²) và 1 liên kết π tạo bởi 2 AO p song song xen phủ bên ở trên và dưới mặt phẳng phân tử.',
+            hasPi: true
+        },
+        {
+            id: 'c2h2',
+            name: 'Liên kết ba C≡C · Acetylene (C₂H₂)',
+            sub: '1 liên kết σ + 2 liên kết π (C≡C)',
+            badge: 'Liên kết ba (σ + 2π)',
+            molecule: 'Acetylene (C₂H₂)',
+            stats: 'Tổng: 3 σ và 2 π (C≡C: 1 σ, 2 π)',
+            desc: 'Giữa 2 nguyên tử C có 1 liên kết σ trên trục nối (sp–sp) và 2 liên kết π vuông góc nhau do 2 cặp AO p chưa lai hóa xen phủ bên.',
+            hasPi: true
+        }
+    ];
+
+    const HYBRID_DATA = {
+        sp: [
+            {
+                id: 'sp_ao',
+                name: '2 AO lai hóa sp (Nguyên tử trung tâm)',
+                sub: '1s + 1p → 2 AO sp · Đường thẳng 180°',
+                badge: 'Lai hóa sp',
+                molecule: 'Tổ hợp 1 AO s + 1 AO p',
+                stats: 'Góc 180° · Còn 2 AO p thuần',
+                desc: '1 AO s tổ hợp với 1 AO p tạo 2 AO lai hóa sp hướng ngược chiều nhau theo đường thẳng (180°). Hai AO p còn lại vuông góc nhau và vuông góc với trục sp.'
+            },
+            {
+                id: 'beh2',
+                name: 'Beryllium hydride (BeH₂)',
+                sub: '2 liên kết σ · 0 cặp e riêng · 180°',
+                badge: 'Lai hóa sp · Đường thẳng',
+                molecule: 'Beryllium hydride (BeH₂)',
+                stats: 'Góc H–Be–H = 180° · 2 σ',
+                desc: 'Nguyên tử Be lai hóa sp dùng 2 AO sp xen phủ trục với 2 AO 1s của H tạo phân tử có dạng đường thẳng đối xứng.'
+            },
+            {
+                id: 'c2h2_hyb',
+                name: 'Acetylene (C₂H₂)',
+                sub: 'Khung σ thẳng (180°) + 2 liên kết π',
+                badge: 'Lai hóa sp · Đường thẳng',
+                molecule: 'Acetylene (C₂H₂)',
+                stats: 'Góc 180° · 3 σ, 2 π',
+                desc: 'Mỗi nguyên tử C lai hóa sp tạo 2 liên kết σ thẳng hàng; 2 AO p chưa lai hóa trên mỗi C xen phủ bên từng đôi một tạo 2 liên kết π.'
+            }
+        ],
+        sp2: [
+            {
+                id: 'sp2_ao',
+                name: '3 AO lai hóa sp² (Nguyên tử trung tâm)',
+                sub: '1s + 2p → 3 AO sp² · Tam giác đều 120°',
+                badge: 'Lai hóa sp²',
+                molecule: 'Tổ hợp 1 AO s + 2 AO p',
+                stats: 'Góc 120° · Còn 1 AO p thuần',
+                desc: '1 AO s tổ hợp với 2 AO p tạo 3 AO lai hóa sp² nằm trong cùng một mặt phẳng, hướng về 3 đỉnh tam giác đều (120°). 1 AO p chưa lai hóa vuông góc mặt phẳng.'
+            },
+            {
+                id: 'bf3',
+                name: 'Boron trifluoride (BF₃)',
+                sub: '3 liên kết σ · 0 cặp e riêng · 120°',
+                badge: 'Lai hóa sp² · Tam giác phẳng',
+                molecule: 'Boron trifluoride (BF₃)',
+                stats: 'Góc F–B–F = 120° · 3 σ',
+                desc: 'Nguyên tử B lai hóa sp² liên kết với 3 nguyên tử F tạo phân tử hình tam giác đều phẳng, các góc liên kết đều bằng 120°.'
+            },
+            {
+                id: 'c2h4_hyb',
+                name: 'Ethylene (C₂H₄)',
+                sub: 'Khung σ đồng phẳng (120°) + 1 liên kết π',
+                badge: 'Lai hóa sp² · Phẳng',
+                molecule: 'Ethylene (C₂H₄)',
+                stats: 'Góc ≈ 120° · 5 σ, 1 π',
+                desc: 'Hai nguyên tử C lai hóa sp² tạo khung liên kết σ đồng phẳng (tất cả 6 nguyên tử nằm trên 1 mặt phẳng); 2 AO p chưa lai hóa xen phủ bên tạo 1 liên kết π.'
+            }
+        ],
+        sp3: [
+            {
+                id: 'sp3_ao',
+                name: '4 AO lai hóa sp³ (Nguyên tử trung tâm)',
+                sub: '1s + 3p → 4 AO sp³ · Tứ diện đều 109,5°',
+                badge: 'Lai hóa sp³',
+                molecule: 'Tổ hợp 1 AO s + 3 AO p',
+                stats: 'Góc 109,5° · Tứ diện đều',
+                desc: '1 AO s tổ hợp với cả 3 AO p tạo 4 AO lai hóa sp³ hoàn toàn giống nhau, hướng về 4 đỉnh của hình tứ diện đều với góc giữa các trục là 109,5°.'
+            },
+            {
+                id: 'ch4',
+                name: 'Methane (CH₄)',
+                sub: '4 σ · 0 cặp e riêng · 109,5° (Tứ diện đều)',
+                badge: 'Lai hóa sp³ · Tứ diện đều',
+                molecule: 'Methane (CH₄)',
+                stats: 'Góc H–C–H = 109,5° · 4 σ',
+                desc: 'Nguyên tử C lai hóa sp³ tạo 4 liên kết σ đồng nhất với 4 nguyên tử H. Không có cặp electron riêng nên phân tử có dạng tứ diện đều chuẩn (109,5°).'
+            },
+            {
+                id: 'nh3',
+                name: 'Ammonia (NH₃)',
+                sub: '3 σ · 1 cặp e riêng · ≈ 107° (Chóp tam giác)',
+                badge: 'Lai hóa sp³ · Chóp tam giác',
+                molecule: 'Ammonia (NH₃)',
+                stats: 'Góc H–N–H ≈ 107° · 3 σ, 1 cặp e riêng',
+                desc: 'Nguyên tử N lai hóa sp³ có 1 cặp electron riêng chiếm 1 AO sp³ (phồng to hơn), đẩy mạnh 3 cặp e liên kết N–H làm góc giảm từ 109,5° xuống ≈ 107°.'
+            },
+            {
+                id: 'h2o',
+                name: 'Water (H₂O)',
+                sub: '2 σ · 2 cặp e riêng · ≈ 104,5° (Chữ V)',
+                badge: 'Lai hóa sp³ · Dạng chữ V',
+                molecule: 'Water (H₂O)',
+                stats: 'Góc H–O–H ≈ 104,5° · 2 σ, 2 cặp e riêng',
+                desc: 'Nguyên tử O lai hóa sp³ có 2 cặp electron riêng đẩy nhau rất mạnh, ép 2 liên kết O–H khép lại thành góc ≈ 104,5° (hình chữ V).'
+            }
+        ]
+    };
+
+    // =========================================================================
+    // 2. GLOBAL STATE & THREE.JS SETUP
+    // =========================================================================
+    let state = {
+        tab: 'overlap',          // 'overlap' | 'hybrid'
+        overlapId: 'ss',
+        distPct: 100,            // 0 (separated) -> 100 (bonded)
+        overlapAnim: false,
+        overlapAnimDir: 1,
+        bondRotate: false,
+        bondRotAngle: 0,
+
+        hybridType: 'sp',        // 'sp' | 'sp2' | 'sp3'
+        hybridId: 'sp_ao',
+        hybPct: 100,             // 0 (pure s,p) -> 100 (hybridized)
+        hybAnim: false,
+
+        autoRotate: false,
+        wireframe: false,
+        sidebarOpen: true,
+        infoExpanded: true
+    };
+
+    let scene, camera, renderer, rootGroup;
+    let labels3D = []; // { element, pos: THREE.Vector3, visible }
+    let animatedParts = {}; // References to current scene meshes for smooth updates
+
+    // Custom smooth spherical Orbit Controller
+    const camCtrl = {
+        theta: 0.45,
+        phi: 1.25,
+        radius: 9.5,
+        targetTheta: 0.45,
+        targetPhi: 1.25,
+        targetRadius: 9.5,
+        isDragging: false,
+        prevX: 0,
+        prevY: 0,
+        pinchDist: 0
+    };
+
+    const container = document.getElementById('canvas-container');
+    const labelsLayer = document.getElementById('labels-layer');
+
+    function initThree() {
+        scene = new THREE.Scene();
+        camera = new THREE.PerspectiveCamera(42, container.clientWidth / container.clientHeight, 0.1, 100);
+        
+        renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        renderer.setSize(container.clientWidth, container.clientHeight);
+        renderer.sortObjects = true;
+        container.insertBefore(renderer.domElement, labelsLayer);
+
+        // Lighting for glowing translucent orbitals
+        const ambient = new THREE.AmbientLight(0xffffff, 0.65);
+        scene.add(ambient);
+
+        const dir1 = new THREE.DirectionalLight(0xe0f2fe, 0.9);
+        dir1.position.set(8, 12, 10);
+        scene.add(dir1);
+
+        const dir2 = new THREE.DirectionalLight(0x818cf8, 0.55);
+        dir2.position.set(-10, -6, -8);
+        scene.add(dir2);
+
+        const point = new THREE.PointLight(0x38bdf8, 0.4, 30);
+        point.position.set(0, 5, 5);
+        scene.add(point);
+
+        rootGroup = new THREE.Group();
+        scene.add(rootGroup);
+
+        bindCameraEvents();
+        window.addEventListener('resize', onWindowResize);
+    }
+
+    function bindCameraEvents() {
+        const el = renderer.domElement;
+
+        el.addEventListener('mousedown', (e) => {
+            camCtrl.isDragging = true;
+            camCtrl.prevX = e.clientX;
+            camCtrl.prevY = e.clientY;
+        });
+        window.addEventListener('mouseup', () => { camCtrl.isDragging = false; });
+        window.addEventListener('mousemove', (e) => {
+            if (!camCtrl.isDragging) return;
+            const dx = e.clientX - camCtrl.prevX;
+            const dy = e.clientY - camCtrl.prevY;
+            camCtrl.prevX = e.clientX;
+            camCtrl.prevY = e.clientY;
+            camCtrl.targetTheta -= dx * 0.008;
+            camCtrl.targetPhi = Math.max(0.15, Math.min(Math.PI - 0.15, camCtrl.targetPhi - dy * 0.008));
+        });
+
+        el.addEventListener('wheel', (e) => {
+            e.preventDefault();
+            camCtrl.targetRadius = Math.max(4.5, Math.min(18, camCtrl.targetRadius + e.deltaY * 0.008));
+        }, { passive: false });
+
+        // Touch support (drag + pinch zoom)
+        el.addEventListener('touchstart', (e) => {
+            if (e.touches.length === 1) {
+                camCtrl.isDragging = true;
+                camCtrl.prevX = e.touches[0].clientX;
+                camCtrl.prevY = e.touches[0].clientY;
+            } else if (e.touches.length === 2) {
+                camCtrl.isDragging = false;
+                const dx = e.touches[0].clientX - e.touches[1].clientX;
+                const dy = e.touches[0].clientY - e.touches[1].clientY;
+                camCtrl.pinchDist = Math.hypot(dx, dy);
+            }
+        }, { passive: true });
+
+        el.addEventListener('touchmove', (e) => {
+            if (e.touches.length === 1 && camCtrl.isDragging) {
+                const dx = e.touches[0].clientX - camCtrl.prevX;
+                const dy = e.touches[0].clientY - camCtrl.prevY;
+                camCtrl.prevX = e.touches[0].clientX;
+                camCtrl.prevY = e.touches[0].clientY;
+                camCtrl.targetTheta -= dx * 0.009;
+                camCtrl.targetPhi = Math.max(0.15, Math.min(Math.PI - 0.15, camCtrl.targetPhi - dy * 0.009));
+            } else if (e.touches.length === 2) {
+                const dx = e.touches[0].clientX - e.touches[1].clientX;
+                const dy = e.touches[0].clientY - e.touches[1].clientY;
+                const dist = Math.hypot(dx, dy);
+                camCtrl.targetRadius = Math.max(4.5, Math.min(18, camCtrl.targetRadius - (dist - camCtrl.pinchDist) * 0.025));
+                camCtrl.pinchDist = dist;
+            }
+        }, { passive: true });
+
+        el.addEventListener('touchend', () => { camCtrl.isDragging = false; });
+    }
+
+    function onWindowResize() {
+        if (!renderer || !camera) return;
+        camera.aspect = container.clientWidth / container.clientHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(container.clientWidth, container.clientHeight);
+    }
+
+    function resetCamera() {
+        camCtrl.targetTheta = 0.42;
+        camCtrl.targetPhi = 1.25;
+        camCtrl.targetRadius = 9.5;
+    }
+
+    // =========================================================================
+    // 3. ORBITAL GEOMETRY FACTORIES (ACCURATE TEARDROP & SPHERE SHAPES)
+    // =========================================================================
+    /**
+     * Creates a single teardrop lobe along +Y axis starting from origin (0,0,0)
+     */
+    function createTeardropGeometry(length = 2.0, maxRadius = 0.72, segments = 32) {
+        const points = [];
+        const steps = 28;
+        for (let i = 0; i <= steps; i++) {
+            const t = i / steps; // 0 to 1
+            const y = t * length;
+            // Smooth teardrop profile: narrow at origin, bulbous around t=0.68, rounded tip at t=1
+            const r = maxRadius * Math.pow(Math.sin(t * Math.PI), 0.75) * Math.pow(t, 0.35) * 1.18;
+            points.push(new THREE.Vector2(Math.max(0, r), y));
+        }
+        return new THREE.LatheGeometry(points, segments);
+    }
+
+    function createOrbitalMaterial(colorHex, opacity = 0.52) {
+        return new THREE.MeshPhongMaterial({
+            color: colorHex,
+            emissive: colorHex,
+            emissiveIntensity: 0.22,
+            shininess: 85,
+            specular: 0xffffff,
+            transparent: true,
+            opacity: opacity,
+            side: THREE.DoubleSide,
+            depthWrite: false,
+            wireframe: state.wireframe
+        });
+    }
+
+    /**
+     * AO s: Smooth translucent sphere
+     */
+    function makeOrbitalS(radius = 1.35, colorHex = 0x38bdf8, opacity = 0.48) {
+        const geo = new THREE.SphereGeometry(radius, 36, 36);
+        const mat = createOrbitalMaterial(colorHex, opacity);
+        return new THREE.Mesh(geo, mat);
+    }
+
+    /**
+     * AO p: Figure-8 dumbbell (2 symmetric teardrop lobes along specified axis 'x'|'y'|'z')
+     */
+    function makeOrbitalP(axis = 'x', length = 2.1, radius = 0.72, colorPos = 0x38bdf8, colorNeg = 0x818cf8, opacity = 0.52) {
+        const group = new THREE.Group();
+        const geo = createTeardropGeometry(length, radius);
+
+        const lobe1 = new THREE.Mesh(geo, createOrbitalMaterial(colorPos, opacity));
+        const lobe2 = new THREE.Mesh(geo, createOrbitalMaterial(colorNeg, opacity));
+        lobe2.rotation.z = Math.PI;
+
+        group.add(lobe1, lobe2);
+
+        if (axis === 'x') group.rotation.z = -Math.PI / 2;
+        else if (axis === 'z') group.rotation.x = Math.PI / 2;
+        return group;
+    }
+
+    /**
+     * Hybrid AO (sp, sp2, sp3): 1 large primary teardrop lobe + 1 small back lobe
+     * Oriented along unit direction vector `dir`
+     */
+    function makeHybridLobe(dir, length = 2.25, radius = 0.78, colorHex = 0x34d399, isLonePair = false) {
+        const group = new THREE.Group();
+        const r = isLonePair ? radius * 1.18 : radius;
+        const l = isLonePair ? length * 0.94 : length;
+        const col = isLonePair ? 0xfbbf24 : colorHex;
+
+        const bigGeo = createTeardropGeometry(l, r);
+        const smallGeo = createTeardropGeometry(l * 0.34, r * 0.38);
+
+        const bigLobe = new THREE.Mesh(bigGeo, createOrbitalMaterial(col, isLonePair ? 0.45 : 0.52));
+        const smallLobe = new THREE.Mesh(smallGeo, createOrbitalMaterial(col, 0.3));
+        smallLobe.rotation.z = Math.PI;
+
+        group.add(bigLobe, smallLobe);
+
+        // Add 2 glowing electron spheres inside lone pair lobe
+        if (isLonePair) {
+            const eGeo = new THREE.SphereGeometry(0.14, 18, 18);
+            const eMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+            const e1 = new THREE.Mesh(eGeo, eMat);
+            const e2 = new THREE.Mesh(eGeo, eMat);
+            e1.position.set(-0.24, l * 0.66, 0);
+            e2.position.set(0.24, l * 0.66, 0);
+
+            // Soft glow halo
+            const haloGeo = new THREE.SphereGeometry(0.24, 16, 16);
+            const haloMat = new THREE.MeshBasicMaterial({ color: 0xf59e0b, transparent: true, opacity: 0.45 });
+            e1.add(new THREE.Mesh(haloGeo, haloMat));
+            e2.add(new THREE.Mesh(haloGeo, haloMat));
+
+            const lpGroup = new THREE.Group();
+            lpGroup.name = 'lonePairElectrons';
+            lpGroup.add(e1, e2);
+            group.add(lpGroup);
+        }
+
+        // Orient +Y to `dir`
+        const up = new THREE.Vector3(0, 1, 0);
+        const targetDir = dir.clone().normalize();
+        const quat = new THREE.Quaternion().setFromUnitVectors(up, targetDir);
+        group.quaternion.copy(quat);
+
+        return group;
+    }
+
+    /**
+     * Nucleus / Atom sphere
+     */
+    function makeNucleus(radius = 0.24, colorHex = 0xf8fafc) {
+        const geo = new THREE.SphereGeometry(radius, 24, 24);
+        const mat = new THREE.MeshPhongMaterial({
+            color: colorHex,
+            emissive: colorHex,
+            emissiveIntensity: 0.25,
+            shininess: 100
+        });
+        return new THREE.Mesh(geo, mat);
+    }
+
+    /**
+     * Glowing overlap cloud
+     */
+    function makeOverlapCloud(rx = 0.55, ry = 0.55, rz = 0.55, colorHex = 0xfef08a) {
+        const geo = new THREE.SphereGeometry(1, 24, 24);
+        geo.scale(rx, ry, rz);
+        const mat = new THREE.MeshBasicMaterial({
+            color: colorHex,
+            transparent: true,
+            opacity: 0.72,
+            depthWrite: false
+        });
+        return new THREE.Mesh(geo, mat);
+    }
+
+    /**
+     * Bond cylinder between p1 and p2
+     */
+    function makeBondStick(p1, p2, radius = 0.06, colorHex = 0x94a3b8) {
+        const dir = new THREE.Vector3().subVectors(p2, p1);
+        const len = dir.length();
+        const geo = new THREE.CylinderGeometry(radius, radius, len, 12);
+        const mat = new THREE.MeshPhongMaterial({ color: colorHex, transparent: true, opacity: 0.75 });
+        const mesh = new THREE.Mesh(geo, mat);
+        mesh.position.copy(p1).add(p2).multiplyScalar(0.5);
+        mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
+        return mesh;
+    }
+
+    /**
+     * 3D Angle Arc between two unit vectors v1 and v2
+     */
+    function makeAngleArc(v1, v2, radius = 1.35, colorHex = 0xfbbf24) {
+        const pts = [];
+        const steps = 24;
+        const u1 = v1.clone().normalize();
+        const u2 = v2.clone().normalize();
+        const angle = u1.angleTo(u2);
+
+        // Handle 180 degree case cleanly
+        let axis = new THREE.Vector3().crossVectors(u1, u2);
+        if (axis.lengthSq() < 0.0001) axis.set(0, 0, 1);
+        axis.normalize();
+
+        for (let i = 0; i <= steps; i++) {
+            const a = (i / steps) * angle;
+            const p = u1.clone().applyAxisAngle(axis, a).multiplyScalar(radius);
+            pts.push(p);
+        }
+        const curve = new THREE.CatmullRomCurve3(pts);
+        const geo = new THREE.TubeGeometry(curve, 24, 0.035, 8, false);
+        const mat = new THREE.MeshBasicMaterial({ color: colorHex });
+        return {
+            mesh: new THREE.Mesh(geo, mat),
+            midPoint: u1.clone().applyAxisAngle(axis, angle / 2).multiplyScalar(radius + 0.42)
+        };
+    }
+
+    // =========================================================================
+    // 4. 3D PROJECTED HTML LABELS
+    // =========================================================================
+    function clearScene() {
+        while (rootGroup.children.length > 0) {
+            rootGroup.remove(rootGroup.children[0]);
+        }
+        labelsLayer.innerHTML = '';
+        labels3D = [];
+        animatedParts = {};
+    }
+
+    function addLabel3D(text, posVec3, styleClass = 'bg-slate-900/85 text-white border-slate-600 text-xs font-bold px-2 py-0.5 rounded-lg border shadow') {
+        const div = document.createElement('div');
+        div.className = `label-3d ${styleClass}`;
+        div.innerHTML = text;
+        labelsLayer.appendChild(div);
+        const item = { element: div, pos: posVec3.clone(), visible: true };
+        labels3D.push(item);
+        return item;
+    }
+
+    function updateLabels3D() {
+        const w = container.clientWidth;
+        const h = container.clientHeight;
+        labels3D.forEach(item => {
+            if (!item.visible) {
+                item.element.style.opacity = '0';
+                return;
+            }
+            const p = item.pos.clone().project(camera);
+            if (p.z > 1) {
+                item.element.style.opacity = '0';
+                return;
+            }
+            const x = (p.x * 0.5 + 0.5) * w;
+            const y = (-p.y * 0.5 + 0.5) * h;
+            item.element.style.left = `${x}px`;
+            item.element.style.top = `${y}px`;
+            item.element.style.opacity = '1';
+        });
+    }
+
+    // =========================================================================
+    // 5. BUILD TAB 1: OVERLAP SCENES (6 SCENARIOS)
+    // =========================================================================
+    function buildOverlapScene() {
+        clearScene();
+        const id = state.overlapId;
+
+        const leftGroup = new THREE.Group();
+        const rightGroup = new THREE.Group();
+        const overlapGroup = new THREE.Group();
+        rootGroup.add(leftGroup, rightGroup, overlapGroup);
+
+        // Internuclear axis line (dashed)
+        const axisGeo = new THREE.BufferGeometry().setFromPoints([
+            new THREE.Vector3(-4.8, 0, 0),
+            new THREE.Vector3(4.8, 0, 0)
+        ]);
+        const axisMat = new THREE.LineDashedMaterial({ color: 0x94a3b8, dashSize: 0.22, gapSize: 0.14, transparent: true, opacity: 0.7 });
+        const axisLine = new THREE.Line(axisGeo, axisMat);
+        axisLine.computeLineDistances();
+        rootGroup.add(axisLine);
+
+        let leftLabelText = 'H', rightLabelText = 'H';
+        let sigmaCloud = null;
+        let piCloudTop = null, piCloudBot = null;
+        let piCloudFront = null, piCloudBack = null;
+        let overlapLabel1 = null, overlapLabel2 = null;
+
+        if (id === 'ss') {
+            leftGroup.add(makeOrbitalS(1.45, 0x38bdf8, 0.46), makeNucleus(0.22, 0xf8fafc));
+            rightGroup.add(makeOrbitalS(1.45, 0x38bdf8, 0.46), makeNucleus(0.22, 0xf8fafc));
+            sigmaCloud = makeOverlapCloud(0.55, 0.75, 0.75, 0xfef08a);
+            overlapGroup.add(sigmaCloud);
+            leftLabelText = 'H (1s)'; rightLabelText = 'H (1s)';
+            overlapLabel1 = addLabel3D('Vùng xen phủ trục (σ)', new THREE.Vector3(0, 1.35, 0), 'bg-amber-400/95 text-slate-950 text-xs font-extrabold px-2.5 py-1 rounded-full shadow-lg');
+        }
+        else if (id === 'sp') {
+            leftGroup.add(makeOrbitalS(1.35, 0x38bdf8, 0.46), makeNucleus(0.22, 0xf8fafc));
+            rightGroup.add(makeOrbitalP('x', 2.25, 0.78, 0x34d399, 0x818cf8, 0.5), makeNucleus(0.28, 0x4ade80));
+            sigmaCloud = makeOverlapCloud(0.55, 0.62, 0.62, 0xfef08a);
+            overlapGroup.add(sigmaCloud);
+            leftLabelText = 'H (1s)'; rightLabelText = 'Cl (3p)';
+            overlapLabel1 = addLabel3D('Vùng xen phủ trục (σ)', new THREE.Vector3(-0.2, 1.35, 0), 'bg-amber-400/95 text-slate-950 text-xs font-extrabold px-2.5 py-1 rounded-full shadow-lg');
+        }
+        else if (id === 'pp_sigma') {
+            leftGroup.add(makeOrbitalP('x', 2.2, 0.75, 0x38bdf8, 0x818cf8, 0.5), makeNucleus(0.28, 0x4ade80));
+            rightGroup.add(makeOrbitalP('x', 2.2, 0.75, 0x818cf8, 0x38bdf8, 0.5), makeNucleus(0.28, 0x4ade80));
+            sigmaCloud = makeOverlapCloud(0.58, 0.58, 0.58, 0xfef08a);
+            overlapGroup.add(sigmaCloud);
+            leftLabelText = 'Cl (3p)'; rightLabelText = 'Cl (3p)';
+            overlapLabel1 = addLabel3D('Vùng xen phủ trục (σ)', new THREE.Vector3(0, 1.35, 0), 'bg-amber-400/95 text-slate-950 text-xs font-extrabold px-2.5 py-1 rounded-full shadow-lg');
+        }
+        else if (id === 'pp_pi') {
+            leftGroup.add(makeOrbitalP('y', 2.35, 0.85, 0xf472b6, 0x818cf8, 0.52), makeNucleus(0.26, 0xe2e8f0));
+            rightGroup.add(makeOrbitalP('y', 2.35, 0.85, 0xf472b6, 0x818cf8, 0.52), makeNucleus(0.26, 0xe2e8f0));
+            piCloudTop = makeOverlapCloud(0.72, 0.55, 0.52, 0xf472b6);
+            piCloudTop.position.set(0, 1.35, 0);
+            piCloudBot = makeOverlapCloud(0.72, 0.55, 0.52, 0x818cf8);
+            piCloudBot.position.set(0, -1.35, 0);
+            overlapGroup.add(piCloudTop, piCloudBot);
+            leftLabelText = 'AO p'; rightLabelText = 'AO p';
+            overlapLabel1 = addLabel3D('Vùng xen phủ bên trên (π)', new THREE.Vector3(0, 2.35, 0), 'bg-pink-500/95 text-white text-xs font-extrabold px-2.5 py-1 rounded-full shadow-lg');
+            overlapLabel2 = addLabel3D('Vùng xen phủ bên dưới (π)', new THREE.Vector3(0, -2.35, 0), 'bg-indigo-500/95 text-white text-xs font-extrabold px-2.5 py-1 rounded-full shadow-lg');
+        }
+        else if (id === 'c2h4') {
+            // Left C with sp2 + 2 H + unhybridized p_y
+            leftGroup.add(makeNucleus(0.32, 0x64748b));
+            leftGroup.add(makeHybridLobe(new THREE.Vector3(1, 0, 0), 1.65, 0.52, 0x34d399));
+            // 2 H atoms in XZ plane (120 deg)
+            const hL1 = new THREE.Vector3(-0.9, 0, 1.45);
+            const hL2 = new THREE.Vector3(-0.9, 0, -1.45);
+            leftGroup.add(makeBondStick(new THREE.Vector3(0,0,0), hL1, 0.07), makeNucleus(0.2, 0xf8fafc));
+            const hMeshL1 = makeNucleus(0.2, 0xf8fafc); hMeshL1.position.copy(hL1);
+            const hMeshL2 = makeNucleus(0.2, 0xf8fafc); hMeshL2.position.copy(hL2);
+            leftGroup.add(hMeshL1, hMeshL2, makeBondStick(new THREE.Vector3(0,0,0), hL2, 0.07));
+            leftGroup.add(makeOrbitalP('y', 2.25, 0.72, 0xf472b6, 0x818cf8, 0.46));
+
+            // Right C with sp2 + 2 H + unhybridized p_y
+            rightGroup.add(makeNucleus(0.32, 0x64748b));
+            rightGroup.add(makeHybridLobe(new THREE.Vector3(-1, 0, 0), 1.65, 0.52, 0x34d399));
+            const hR1 = new THREE.Vector3(0.9, 0, 1.45);
+            const hR2 = new THREE.Vector3(0.9, 0, -1.45);
+            const hMeshR1 = makeNucleus(0.2, 0xf8fafc); hMeshR1.position.copy(hR1);
+            const hMeshR2 = makeNucleus(0.2, 0xf8fafc); hMeshR2.position.copy(hR2);
+            rightGroup.add(hMeshR1, hMeshR2, makeBondStick(new THREE.Vector3(0,0,0), hR1, 0.07), makeBondStick(new THREE.Vector3(0,0,0), hR2, 0.07));
+            rightGroup.add(makeOrbitalP('y', 2.25, 0.72, 0xf472b6, 0x818cf8, 0.46));
+
+            // Sigma + Pi overlap clouds
+            sigmaCloud = makeOverlapCloud(0.45, 0.45, 0.45, 0xfef08a);
+            piCloudTop = makeOverlapCloud(0.75, 0.48, 0.45, 0xf472b6); piCloudTop.position.set(0, 1.35, 0);
+            piCloudBot = makeOverlapCloud(0.75, 0.48, 0.45, 0x818cf8); piCloudBot.position.set(0, -1.35, 0);
+            overlapGroup.add(sigmaCloud, piCloudTop, piCloudBot);
+
+            leftLabelText = 'C (sp²)'; rightLabelText = 'C (sp²)';
+            overlapLabel1 = addLabel3D('Liên kết σ (trên trục)', new THREE.Vector3(0, 0.55, 0.8), 'bg-amber-400/95 text-slate-950 text-[11px] font-extrabold px-2 py-0.5 rounded-full');
+            overlapLabel2 = addLabel3D('Liên kết π (2 vùng trên/dưới)', new THREE.Vector3(0, 2.25, 0), 'bg-pink-500/95 text-white text-[11px] font-extrabold px-2 py-0.5 rounded-full');
+        }
+        else if (id === 'c2h2') {
+            // Left C with sp + 1 H + p_y + p_z
+            leftGroup.add(makeNucleus(0.32, 0x64748b));
+            leftGroup.add(makeHybridLobe(new THREE.Vector3(1, 0, 0), 1.55, 0.48, 0x34d399));
+            const hL = new THREE.Vector3(-1.6, 0, 0);
+            const hMeshL = makeNucleus(0.2, 0xf8fafc); hMeshL.position.copy(hL);
+            leftGroup.add(hMeshL, makeBondStick(new THREE.Vector3(0,0,0), hL, 0.07));
+            leftGroup.add(makeOrbitalP('y', 2.15, 0.65, 0xf472b6, 0xf472b6, 0.42));
+            leftGroup.add(makeOrbitalP('z', 2.15, 0.65, 0x38bdf8, 0x38bdf8, 0.42));
+
+            // Right C with sp + 1 H + p_y + p_z
+            rightGroup.add(makeNucleus(0.32, 0x64748b));
+            rightGroup.add(makeHybridLobe(new THREE.Vector3(-1, 0, 0), 1.55, 0.48, 0x34d399));
+            const hR = new THREE.Vector3(1.6, 0, 0);
+            const hMeshR = makeNucleus(0.2, 0xf8fafc); hMeshR.position.copy(hR);
+            rightGroup.add(hMeshR, makeBondStick(new THREE.Vector3(0,0,0), hR, 0.07));
+            rightGroup.add(makeOrbitalP('y', 2.15, 0.65, 0xf472b6, 0xf472b6, 0.42));
+            rightGroup.add(makeOrbitalP('z', 2.15, 0.65, 0x38bdf8, 0x38bdf8, 0.42));
+
+            // Sigma + 2 perpendicular Pi clouds
+            sigmaCloud = makeOverlapCloud(0.42, 0.42, 0.42, 0xfef08a);
+            piCloudTop = makeOverlapCloud(0.68, 0.42, 0.42, 0xf472b6); piCloudTop.position.set(0, 1.32, 0);
+            piCloudBot = makeOverlapCloud(0.68, 0.42, 0.42, 0xf472b6); piCloudBot.position.set(0, -1.32, 0);
+            piCloudFront = makeOverlapCloud(0.68, 0.42, 0.42, 0x38bdf8); piCloudFront.position.set(0, 0, 1.32);
+            piCloudBack = makeOverlapCloud(0.68, 0.42, 0.42, 0x38bdf8); piCloudBack.position.set(0, 0, -1.32);
+            overlapGroup.add(sigmaCloud, piCloudTop, piCloudBot, piCloudFront, piCloudBack);
+
+            leftLabelText = 'C (sp)'; rightLabelText = 'C (sp)';
+            overlapLabel1 = addLabel3D('Liên kết π₁ (trục y)', new THREE.Vector3(0, 2.25, 0), 'bg-pink-500/95 text-white text-[11px] font-extrabold px-2 py-0.5 rounded-full');
+            overlapLabel2 = addLabel3D('Liên kết π₂ (trục z)', new THREE.Vector3(0, 0, 2.25), 'bg-sky-500/95 text-slate-950 text-[11px] font-extrabold px-2 py-0.5 rounded-full');
+        }
+
+        const lblLeft = addLabel3D(leftLabelText, new THREE.Vector3(-1.5, -0.55, 0));
+        const lblRight = addLabel3D(rightLabelText, new THREE.Vector3(1.5, -0.55, 0));
+
+        animatedParts = {
+            type: 'overlap',
+            leftGroup, rightGroup, overlapGroup, axisLine,
+            sigmaCloud, piCloudTop, piCloudBot, piCloudFront, piCloudBack,
+            lblLeft, lblRight, overlapLabel1, overlapLabel2
+        };
+
+        applyOverlapDistance();
+        updateOverlapVisibility();
+    }
+
+    function applyOverlapDistance() {
+        if (animatedParts.type !== 'overlap') return;
+        const t = state.distPct / 100; // 0 = separated, 1 = bonded
+        const id = state.overlapId;
+
+        const maxHalf = 3.2;
+        const minHalf = (id === 'ss') ? 0.92 : (id === 'pp_pi') ? 0.95 : (id === 'c2h4' || id === 'c2h2') ? 1.05 : 1.38;
+        const halfDist = maxHalf - (maxHalf - minHalf) * t;
+
+        animatedParts.leftGroup.position.x = -halfDist;
+        animatedParts.rightGroup.position.x = halfDist;
+
+        animatedParts.lblLeft.pos.set(-halfDist, -0.55, 0);
+        animatedParts.lblRight.pos.set(halfDist, -0.55, 0);
+
+        // Overlap intensity grows when t > 0.55
+        const rawOverlap = Math.max(0, (t - 0.55) / 0.45);
+        // If rotating around bond and scenario has pi, pi overlap fades based on cos(angle)
+        const piFactor = state.bondRotate ? Math.abs(Math.cos(state.bondRotAngle)) : 1.0;
+
+        if (animatedParts.sigmaCloud) {
+            animatedParts.sigmaCloud.visible = rawOverlap > 0.05;
+            animatedParts.sigmaCloud.scale.setScalar(0.3 + 0.7 * rawOverlap);
+            animatedParts.sigmaCloud.material.opacity = 0.75 * rawOverlap;
+        }
+        [animatedParts.piCloudTop, animatedParts.piCloudBot, animatedParts.piCloudFront, animatedParts.piCloudBack].forEach(c => {
+            if (!c) return;
+            const op = 0.72 * rawOverlap * piFactor;
+            c.visible = op > 0.04;
+            c.scale.setScalar(0.4 + 0.6 * rawOverlap * piFactor);
+            c.material.opacity = op;
+        });
+
+        const showLbl = document.getElementById('chk-labels').checked;
+        if (animatedParts.overlapLabel1) animatedParts.overlapLabel1.visible = showLbl && rawOverlap > 0.4;
+        if (animatedParts.overlapLabel2) animatedParts.overlapLabel2.visible = showLbl && rawOverlap > 0.4;
+
+        // Update distance badge text
+        const dLbl = document.getElementById('dist-label');
+        if (t < 0.35) dLbl.textContent = 'Đang tách rời';
+        else if (t < 0.8) dLbl.textContent = 'Đang tiến lại gần';
+        else dLbl.textContent = 'Đã tạo liên kết';
+    }
+
+    function updateOverlapVisibility() {
+        if (animatedParts.type !== 'overlap') return;
+        const showAxis = document.getElementById('chk-axis').checked;
+        const showLabels = document.getElementById('chk-labels').checked;
+        animatedParts.axisLine.visible = showAxis;
+        animatedParts.lblLeft.visible = showLabels;
+        animatedParts.lblRight.visible = showLabels;
+        applyOverlapDistance();
+    }
+
+    // =========================================================================
+    // 6. BUILD TAB 2: HYBRIDIZATION SCENES (sp, sp2, sp3)
+    // =========================================================================
+    function buildHybridScene() {
+        clearScene();
+        const id = state.hybridId;
+        const hType = state.hybridType;
+
+        const pureGroup = new THREE.Group();
+        const hybridGroup = new THREE.Group();
+        const atomsGroup = new THREE.Group();
+        const unhybPGroup = new THREE.Group();
+        const frameGroup = new THREE.Group();
+        const angleGroup = new THREE.Group();
+        const lonePairGroups = [];
+
+        rootGroup.add(pureGroup, hybridGroup, atomsGroup, unhybPGroup, frameGroup, angleGroup);
+
+        // 1. Pure AO s + p (visible when slider < 100%)
+        pureGroup.add(makeOrbitalS(1.35, 0x38bdf8, 0.42));
+        pureGroup.add(makeOrbitalP('x', 2.2, 0.68, 0xf472b6, 0x818cf8, 0.45));
+        if (hType === 'sp2' || hType === 'sp3') {
+            pureGroup.add(makeOrbitalP('z', 2.2, 0.68, 0x34d399, 0x6366f1, 0.45));
+        }
+        if (hType === 'sp3') {
+            pureGroup.add(makeOrbitalP('y', 2.2, 0.68, 0xfbbf24, 0xa78bfa, 0.45));
+        }
+
+        // Helper for geometry frame lines
+        function addFrameEdges(vertices, pairs, color = 0x64748b) {
+            const mat = new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.6 });
+            pairs.forEach(([i, j]) => {
+                const geo = new THREE.BufferGeometry().setFromPoints([vertices[i], vertices[j]]);
+                frameGroup.add(new THREE.Line(geo, mat));
+            });
+        }
+
+        let angleLabelObj = null;
+
+        // 2. Build specific hybridized structure
+        if (id === 'sp_ao' || id === 'beh2') {
+            const dirs = [new THREE.Vector3(1, 0, 0), new THREE.Vector3(-1, 0, 0)];
+            hybridGroup.add(makeNucleus(0.32, id === 'beh2' ? 0x34d399 : 0x94a3b8));
+            dirs.forEach(d => hybridGroup.add(makeHybridLobe(d, 2.3, 0.72, 0x34d399)));
+
+            // 2 unhybridized p orbitals (y and z)
+            unhybPGroup.add(makeOrbitalP('y', 2.1, 0.55, 0xf472b6, 0x818cf8, 0.38));
+            unhybPGroup.add(makeOrbitalP('z', 2.1, 0.55, 0x38bdf8, 0x6366f1, 0.38));
+
+            // Atoms for BeH2
+            if (id === 'beh2') {
+                dirs.forEach(d => {
+                    const pos = d.clone().multiplyScalar(2.45);
+                    const h = makeNucleus(0.24, 0xf8fafc); h.position.copy(pos);
+                    const s = makeOrbitalS(0.72, 0x38bdf8, 0.32); s.position.copy(pos);
+                    atomsGroup.add(h, s, makeBondStick(new THREE.Vector3(0,0,0), pos, 0.06));
+                });
+                addLabel3D('Be (sp)', new THREE.Vector3(0, -0.55, 0));
+                addLabel3D('H', new THREE.Vector3(2.45, -0.55, 0));
+                addLabel3D('H', new THREE.Vector3(-2.45, -0.55, 0));
+            }
+
+            // Linear frame + 180° arc
+            addFrameEdges([new THREE.Vector3(-2.8, 0, 0), new THREE.Vector3(2.8, 0, 0)], [[0, 1]], 0x38bdf8);
+            const arc = makeAngleArc(dirs[0], dirs[1], 1.25);
+            angleGroup.add(arc.mesh);
+            angleLabelObj = addLabel3D('180°', arc.midPoint, 'bg-amber-400 text-slate-950 text-xs font-extrabold px-2 py-0.5 rounded-full shadow');
+        }
+        else if (id === 'c2h2_hyb') {
+            // Acetylene C2H2 (sp)
+            const cL = new THREE.Vector3(-1.15, 0, 0), cR = new THREE.Vector3(1.15, 0, 0);
+            const hL = new THREE.Vector3(-2.85, 0, 0), hR = new THREE.Vector3(2.85, 0, 0);
+            hybridGroup.add(makeNucleus(0.32, 0x64748b));
+            const nL = makeNucleus(0.32, 0x64748b); nL.position.copy(cL);
+            const nR = makeNucleus(0.32, 0x64748b); nR.position.copy(cR);
+            hybridGroup.remove(hybridGroup.children[0]);
+            hybridGroup.add(nL, nR);
+
+            // sp lobes on both C
+            const l1 = makeHybridLobe(new THREE.Vector3(1,0,0), 1.5, 0.48, 0x34d399); l1.position.copy(cL);
+            const l2 = makeHybridLobe(new THREE.Vector3(-1,0,0), 1.5, 0.48, 0x34d399); l2.position.copy(cL);
+            const r1 = makeHybridLobe(new THREE.Vector3(-1,0,0), 1.5, 0.48, 0x34d399); r1.position.copy(cR);
+            const r2 = makeHybridLobe(new THREE.Vector3(1,0,0), 1.5, 0.48, 0x34d399); r2.position.copy(cR);
+            hybridGroup.add(l1, l2, r1, r2);
+
+            // Unhybridized p_y and p_z on both C
+            [cL, cR].forEach(c => {
+                const py = makeOrbitalP('y', 1.95, 0.55, 0xf472b6, 0xf472b6, 0.36); py.position.copy(c);
+                const pz = makeOrbitalP('z', 1.95, 0.55, 0x38bdf8, 0x38bdf8, 0.36); pz.position.copy(c);
+                unhybPGroup.add(py, pz);
+            });
+            // Pi clouds
+            const pt = makeOverlapCloud(0.75, 0.38, 0.38, 0xf472b6); pt.position.set(0, 1.25, 0);
+            const pb = makeOverlapCloud(0.75, 0.38, 0.38, 0xf472b6); pb.position.set(0, -1.25, 0);
+            const pf = makeOverlapCloud(0.75, 0.38, 0.38, 0x38bdf8); pf.position.set(0, 0, 1.25);
+            const pk = makeOverlapCloud(0.75, 0.38, 0.38, 0x38bdf8); pk.position.set(0, 0, -1.25);
+            unhybPGroup.add(pt, pb, pf, pk);
+
+            // H atoms
+            [hL, hR].forEach(h => {
+                const m = makeNucleus(0.22, 0xf8fafc); m.position.copy(h);
+                atomsGroup.add(m);
+            });
+            atomsGroup.add(makeBondStick(hL, hR, 0.06));
+            addFrameEdges([hL, hR], [[0, 1]], 0x38bdf8);
+
+            const arc = makeAngleArc(new THREE.Vector3(-1,0,0), new THREE.Vector3(1,0,0), 0.9);
+            arc.mesh.position.copy(cL);
+            angleGroup.add(arc.mesh);
+            angleLabelObj = addLabel3D('180°', arc.midPoint.clone().add(cL), 'bg-amber-400 text-slate-950 text-xs font-extrabold px-2 py-0.5 rounded-full shadow');
+        }
+        else if (id === 'sp2_ao' || id === 'bf3') {
+            const dirs = [0, 1, 2].map(i => {
+                const a = (i * 2 * Math.PI) / 3;
+                return new THREE.Vector3(Math.cos(a), 0, Math.sin(a));
+            });
+            hybridGroup.add(makeNucleus(0.32, id === 'bf3' ? 0xfb7185 : 0x94a3b8));
+            dirs.forEach(d => hybridGroup.add(makeHybridLobe(d, 2.25, 0.72, 0x34d399)));
+
+            // 1 unhybridized p_y perpendicular to XZ plane
+            unhybPGroup.add(makeOrbitalP('y', 2.2, 0.58, 0xf472b6, 0x818cf8, 0.42));
+
+            const verts = dirs.map(d => d.clone().multiplyScalar(2.45));
+            if (id === 'bf3') {
+                verts.forEach((pos, idx) => {
+                    const f = makeNucleus(0.28, 0x4ade80); f.position.copy(pos);
+                    atomsGroup.add(f, makeBondStick(new THREE.Vector3(0,0,0), pos, 0.06));
+                    addLabel3D('F', pos.clone().add(new THREE.Vector3(0, -0.5, 0)));
+                });
+                addLabel3D('B (sp²)', new THREE.Vector3(0, -0.55, 0));
+            }
+
+            addFrameEdges(verts, [[0,1], [1,2], [2,0]], 0x38bdf8);
+            const arc = makeAngleArc(dirs[0], dirs[1], 1.25);
+            angleGroup.add(arc.mesh);
+            angleLabelObj = addLabel3D('120°', arc.midPoint, 'bg-amber-400 text-slate-950 text-xs font-extrabold px-2 py-0.5 rounded-full shadow');
+        }
+        else if (id === 'c2h4_hyb') {
+            const cL = new THREE.Vector3(-1.1, 0, 0), cR = new THREE.Vector3(1.1, 0, 0);
+            const nL = makeNucleus(0.32, 0x64748b); nL.position.copy(cL);
+            const nR = makeNucleus(0.32, 0x64748b); nR.position.copy(cR);
+            hybridGroup.add(nL, nR);
+
+            // 3 sp2 lobes on left C
+            const lDirs = [new THREE.Vector3(1,0,0), new THREE.Vector3(-0.5,0,0.866), new THREE.Vector3(-0.5,0,-0.866)];
+            lDirs.forEach(d => { const m = makeHybridLobe(d, 1.5, 0.48, 0x34d399); m.position.copy(cL); hybridGroup.add(m); });
+            // 3 sp2 lobes on right C
+            const rDirs = [new THREE.Vector3(-1,0,0), new THREE.Vector3(0.5,0,0.866), new THREE.Vector3(0.5,0,-0.866)];
+            rDirs.forEach(d => { const m = makeHybridLobe(d, 1.5, 0.48, 0x34d399); m.position.copy(cR); hybridGroup.add(m); });
+
+            // Unhybridized p_y + pi clouds
+            [cL, cR].forEach(c => {
+                const py = makeOrbitalP('y', 2.0, 0.58, 0xf472b6, 0x818cf8, 0.42); py.position.copy(c);
+                unhybPGroup.add(py);
+            });
+            const pt = makeOverlapCloud(0.75, 0.42, 0.4, 0xf472b6); pt.position.set(0, 1.25, 0);
+            const pb = makeOverlapCloud(0.75, 0.42, 0.4, 0x818cf8); pb.position.set(0, -1.25, 0);
+            unhybPGroup.add(pt, pb);
+
+            // 4 H atoms
+            const hPts = [
+                cL.clone().add(lDirs[1].clone().multiplyScalar(1.75)),
+                cL.clone().add(lDirs[2].clone().multiplyScalar(1.75)),
+                cR.clone().add(rDirs[1].clone().multiplyScalar(1.75)),
+                cR.clone().add(rDirs[2].clone().multiplyScalar(1.75))
+            ];
+            hPts.forEach((p, idx) => {
+                const h = makeNucleus(0.22, 0xf8fafc); h.position.copy(p);
+                atomsGroup.add(h, makeBondStick(idx < 2 ? cL : cR, p, 0.06));
+            });
+            atomsGroup.add(makeBondStick(cL, cR, 0.07));
+            addFrameEdges(hPts, [[0,1], [1,3], [3,2], [2,0]], 0x38bdf8);
+
+            const arc = makeAngleArc(lDirs[1], lDirs[2], 1.0);
+            arc.mesh.position.copy(cL);
+            angleGroup.add(arc.mesh);
+            angleLabelObj = addLabel3D('120°', arc.midPoint.clone().add(cL), 'bg-amber-400 text-slate-950 text-xs font-extrabold px-2 py-0.5 rounded-full shadow');
+        }
+        else if (id === 'sp3_ao' || id === 'ch4' || id === 'nh3' || id === 'h2o') {
+            // Standard tetrahedral unit vectors
+            let dirs = [
+                new THREE.Vector3(0, 1, 0),
+                new THREE.Vector3(Math.sqrt(8/9), -1/3, 0),
+                new THREE.Vector3(-Math.sqrt(2/9), -1/3, Math.sqrt(2/3)),
+                new THREE.Vector3(-Math.sqrt(2/9), -1/3, -Math.sqrt(2/3))
+            ];
+
+            let bondCount = 4, angleText = '109,5°', centerColor = 0x64748b, centerLbl = 'C (sp³)';
+            if (id === 'nh3') {
+                bondCount = 3; angleText = '≈ 107°'; centerColor = 0x3b82f6; centerLbl = 'N (sp³)';
+                // Slightly compress bottom 3 H vectors to reflect 107 deg
+                dirs = [
+                    new THREE.Vector3(0, 1, 0),
+                    new THREE.Vector3(0.91, -0.41, 0),
+                    new THREE.Vector3(-0.455, -0.41, 0.788),
+                    new THREE.Vector3(-0.455, -0.41, -0.788)
+                ];
+            } else if (id === 'h2o') {
+                bondCount = 2; angleText = '≈ 104,5°'; centerColor = 0xef4444; centerLbl = 'O (sp³)';
+                // 2 lone pairs on top, 2 H atoms below at 104.5 deg
+                const halfRad = (104.5 * Math.PI / 180) / 2;
+                dirs = [
+                    new THREE.Vector3(0, 0.62, 0.78).normalize(),   // Lone pair 1
+                    new THREE.Vector3(0, 0.62, -0.78).normalize(),  // Lone pair 2
+                    new THREE.Vector3(Math.sin(halfRad), -Math.cos(halfRad), 0), // H1
+                    new THREE.Vector3(-Math.sin(halfRad), -Math.cos(halfRad), 0) // H2
+                ];
+            }
+
+            hybridGroup.add(makeNucleus(0.34, id === 'sp3_ao' ? 0x94a3b8 : centerColor));
+
+            // Create 4 sp3 lobes (mark lone pairs for NH3 & H2O)
+            dirs.forEach((d, idx) => {
+                const isLP = (id === 'nh3' && idx === 0) || (id === 'h2o' && idx < 2);
+                const lobe = makeHybridLobe(d, 2.2, 0.72, 0x34d399, isLP);
+                hybridGroup.add(lobe);
+                if (isLP) lonePairGroups.push(lobe);
+            });
+
+            // Attached H atoms
+            const verts = dirs.map(d => d.clone().multiplyScalar(2.4));
+            if (id !== 'sp3_ao') {
+                const startIdx = 4 - bondCount;
+                for (let i = startIdx; i < 4; i++) {
+                    const pos = verts[i];
+                    const h = makeNucleus(0.24, 0xf8fafc); h.position.copy(pos);
+                    const s = makeOrbitalS(0.68, 0x38bdf8, 0.28); s.position.copy(pos);
+                    atomsGroup.add(h, s, makeBondStick(new THREE.Vector3(0,0,0), pos, 0.065));
+                    addLabel3D('H', pos.clone().add(new THREE.Vector3(0, -0.42, 0)));
+                }
+                addLabel3D(centerLbl, new THREE.Vector3(0.45, 0.35, 0.45));
+            }
+
+            // Geometric frame (tetrahedron)
+            addFrameEdges(verts, [[0,1],[0,2],[0,3],[1,2],[2,3],[3,1]], 0x38bdf8);
+
+            // Bond angle arc between 2 bond vectors
+            const vA = (id === 'h2o') ? dirs[2] : dirs[1];
+            const vB = (id === 'h2o') ? dirs[3] : dirs[2];
+            const arc = makeAngleArc(vA, vB, 1.3);
+            angleGroup.add(arc.mesh);
+            angleLabelObj = addLabel3D(angleText, arc.midPoint, 'bg-amber-400 text-slate-950 text-xs font-extrabold px-2 py-0.5 rounded-full shadow');
+        }
+
+        animatedParts = {
+            type: 'hybrid',
+            pureGroup, hybridGroup, atomsGroup, unhybPGroup, frameGroup, angleGroup,
+            lonePairGroups, angleLabelObj
+        };
+
+        applyHybridProgress();
+        updateHybridVisibility();
+    }
+
+    function applyHybridProgress() {
+        if (animatedParts.type !== 'hybrid') return;
+        const t = state.hybPct / 100; // 0 = pure s,p; 1 = hybridized
+
+        animatedParts.pureGroup.visible = t < 0.95;
+        animatedParts.pureGroup.scale.setScalar(1 - t * 0.45);
+        animatedParts.pureGroup.traverse(obj => {
+            if (obj.isMesh && obj.material) obj.material.opacity = 0.48 * (1 - t);
+        });
+
+        animatedParts.hybridGroup.visible = t > 0.05;
+        animatedParts.hybridGroup.scale.setScalar(0.35 + 0.65 * t);
+
+        const showAtoms = document.getElementById('chk-atoms').checked && t > 0.7;
+        animatedParts.atomsGroup.visible = showAtoms;
+
+        document.getElementById('hyb-pct-label').textContent = `${Math.round(state.hybPct)}%`;
+    }
+
+    function updateHybridVisibility() {
+        if (animatedParts.type !== 'hybrid') return;
+        const showAngle = document.getElementById('chk-angle').checked;
+        const showFrame = document.getElementById('chk-frame').checked;
+        const showAtoms = document.getElementById('chk-atoms').checked;
+        const showUnhyb = document.getElementById('chk-unhyb-p').checked;
+        const showLP = document.getElementById('chk-lonepair').checked;
+
+        animatedParts.angleGroup.visible = showAngle;
+        if (animatedParts.angleLabelObj) animatedParts.angleLabelObj.visible = showAngle;
+        animatedParts.frameGroup.visible = showFrame;
+        animatedParts.atomsGroup.visible = showAtoms && (state.hybPct > 70);
+        animatedParts.unhybPGroup.visible = showUnhyb;
+
+        animatedParts.lonePairGroups.forEach(lp => {
+            const eGrp = lp.getObjectByName('lonePairElectrons');
+            if (eGrp) eGrp.visible = showLP;
+        });
+    }
+
+    // =========================================================================
+    // 7. UI INTERACTIONS & STATE MANAGEMENT
+    // =========================================================================
+    function renderOverlapButtons() {
+        const container = document.getElementById('overlap-scenarios');
+        container.innerHTML = OVERLAP_SCENARIOS.map(sc => {
+            const active = sc.id === state.overlapId;
+            return `
+            <button onclick="selectOverlap('${sc.id}')"
+                class="w-full text-left px-3.5 py-2.5 rounded-xl border transition-all ${
+                    active
+                    ? 'bg-sky-500/20 border-sky-400 text-white shadow-md shadow-sky-500/10'
+                    : 'bg-slate-800/60 border-slate-700/70 text-slate-300 hover:bg-slate-800 hover:border-slate-600'
+                }">
+                <div class="text-xs sm:text-sm font-bold leading-snug">${sc.name}</div>
+                <div class="text-[11px] ${active ? 'text-sky-300' : 'text-slate-400'} mt-0.5">${sc.sub}</div>
+            </button>`;
+        }).join('');
+    }
+
+    function renderHybridButtons() {
+        ['sp', 'sp2', 'sp3'].forEach(t => {
+            const btn = document.getElementById(`hyb-type-${t}`);
+            if (t === state.hybridType) {
+                btn.className = 'py-2 rounded-xl text-xs font-bold border transition-all bg-emerald-500 text-slate-950 border-emerald-400 shadow-md shadow-emerald-500/20';
+            } else {
+                btn.className = 'py-2 rounded-xl text-xs font-bold border transition-all bg-slate-800 text-slate-300 border-slate-700 hover:bg-slate-700';
+            }
+        });
+
+        const list = HYBRID_DATA[state.hybridType];
+        const container = document.getElementById('hybrid-examples');
+        container.innerHTML = list.map(item => {
+            const active = item.id === state.hybridId;
+            return `
+            <button onclick="selectHybridExample('${item.id}')"
+                class="w-full text-left px-3.5 py-2.5 rounded-xl border transition-all ${
+                    active
+                    ? 'bg-emerald-500/20 border-emerald-400 text-white shadow-md shadow-emerald-500/10'
+                    : 'bg-slate-800/60 border-slate-700/70 text-slate-300 hover:bg-slate-800 hover:border-slate-600'
+                }">
+                <div class="text-xs sm:text-sm font-bold leading-snug">${item.name}</div>
+                <div class="text-[11px] ${active ? 'text-emerald-300' : 'text-slate-400'} mt-0.5">${item.sub}</div>
+            </button>`;
+        }).join('');
+    }
+
+    function updateInfoCard(data) {
+        document.getElementById('info-badge').textContent = data.badge;
+        document.getElementById('info-title').textContent = data.name;
+        document.getElementById('info-molecule').textContent = data.molecule;
+        document.getElementById('info-stats').textContent = data.stats;
+        document.getElementById('info-desc').textContent = data.desc;
+    }
+
+    function switchTab(tab) {
+        state.tab = tab;
+        state.bondRotate = false;
+        state.overlapAnim = false;
+        state.hybAnim = false;
+        updateRotationBanner();
+
+        const t1 = document.getElementById('tab-overlap');
+        const t2 = document.getElementById('tab-hybrid');
+        const p1 = document.getElementById('panel-overlap');
+        const p2 = document.getElementById('panel-hybrid');
+
+        if (tab === 'overlap') {
+            t1.className = 'px-3 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all duration-200 flex items-center gap-1.5 bg-sky-500 text-slate-950 shadow-md shadow-sky-500/30';
+            t2.className = 'px-3 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all duration-200 flex items-center gap-1.5 text-slate-300 hover:text-white hover:bg-slate-700/60';
+            p1.classList.remove('hidden');
+            p2.classList.add('hidden');
+            selectOverlap(state.overlapId);
+        } else {
+            t2.className = 'px-3 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all duration-200 flex items-center gap-1.5 bg-emerald-500 text-slate-950 shadow-md shadow-emerald-500/30';
+            t1.className = 'px-3 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all duration-200 flex items-center gap-1.5 text-slate-300 hover:text-white hover:bg-slate-700/60';
+            p2.classList.remove('hidden');
+            p1.classList.add('hidden');
+            selectHybridExample(state.hybridId);
+        }
+    }
+
+    function selectOverlap(id) {
+        state.overlapId = id;
+        state.bondRotate = false;
+        state.bondRotAngle = 0;
+        updateRotationBanner();
+        renderOverlapButtons();
+        const data = OVERLAP_SCENARIOS.find(s => s.id === id);
+        updateInfoCard(data);
+        buildOverlapScene();
+    }
+
+    function selectHybridType(type) {
+        state.hybridType = type;
+        state.hybridId = HYBRID_DATA[type][0].id;
+        renderHybridButtons();
+        selectHybridExample(state.hybridId);
+    }
+
+    function selectHybridExample(id) {
+        state.hybridId = id;
+        renderHybridButtons();
+        const data = HYBRID_DATA[state.hybridType].find(x => x.id === id);
+        updateInfoCard(data);
+        buildHybridScene();
+    }
+
+    function onDistSlider(val) {
+        state.distPct = Number(val);
+        applyOverlapDistance();
+    }
+
+    function toggleOverlapAnim() {
+        state.overlapAnim = !state.overlapAnim;
+        document.getElementById('anim-overlap-icon').textContent = state.overlapAnim ? '⏸' : '▶';
+        document.getElementById('anim-overlap-text').textContent = state.overlapAnim ? 'Tạm dừng hoạt ảnh' : 'Phát hoạt ảnh tiến lại gần';
+        if (state.overlapAnim && state.distPct >= 99) {
+            state.distPct = 0;
+            state.overlapAnimDir = 1;
+        }
+    }
+
+    function toggleBondRotate() {
+        state.bondRotate = !state.bondRotate;
+        if (!state.bondRotate) {
+            state.bondRotAngle = 0;
+            if (animatedParts.rightGroup) animatedParts.rightGroup.rotation.x = 0;
+            applyOverlapDistance();
+        } else {
+            // Ensure bonded state for clear demonstration
+            state.distPct = 100;
+            document.getElementById('slider-dist').value = 100;
+            applyOverlapDistance();
+        }
+        updateRotationBanner();
+    }
+
+    function updateRotationBanner() {
+        const banner = document.getElementById('rotation-banner');
+        const btn = document.getElementById('btn-bond-rotate');
+        const txt = document.getElementById('bond-rotate-text');
+
+        if (!state.bondRotate || state.tab !== 'overlap') {
+            banner.classList.add('hidden');
+            btn.className = 'w-full py-2.5 px-3 rounded-xl bg-slate-700 hover:bg-slate-600 border border-slate-600 text-slate-100 font-semibold text-xs sm:text-sm transition-all flex items-center justify-center gap-2';
+            txt.textContent = 'Kiểm chứng sự quay quanh trục liên kết';
+            return;
+        }
+
+        btn.className = 'w-full py-2.5 px-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs sm:text-sm transition-all flex items-center justify-center gap-2 shadow-md shadow-amber-500/20';
+        txt.textContent = 'Dừng quay quanh trục';
+
+        const sc = OVERLAP_SCENARIOS.find(s => s.id === state.overlapId);
+        banner.classList.remove('hidden');
+        if (sc.hasPi) {
+            banner.className = 'absolute top-4 left-1/2 -translate-x-1/2 z-20 px-4 py-2.5 rounded-2xl border bg-rose-950/90 border-rose-500/80 text-rose-200 backdrop-blur-md shadow-xl flex items-center gap-2.5 max-w-md text-center';
+            document.getElementById('rotation-banner-icon').textContent = '🚫';
+            document.getElementById('rotation-banner-text').textContent = 'Liên kết π cản trở sự quay tự do (vùng xen phủ bên bị đứt khi xoay)!';
+        } else {
+            banner.className = 'absolute top-4 left-1/2 -translate-x-1/2 z-20 px-4 py-2.5 rounded-2xl border bg-emerald-950/90 border-emerald-500/80 text-emerald-200 backdrop-blur-md shadow-xl flex items-center gap-2.5 max-w-md text-center';
+            document.getElementById('rotation-banner-icon').textContent = '✅';
+            document.getElementById('rotation-banner-text').textContent = 'Liên kết σ cho phép quay tự do quanh trục (vùng xen phủ không đổi)!';
+        }
+    }
+
+    function onHybSlider(val) {
+        state.hybPct = Number(val);
+        applyHybridProgress();
+    }
+
+    function toggleHybAnim() {
+        state.hybAnim = !state.hybAnim;
+        document.getElementById('anim-hyb-icon').textContent = state.hybAnim ? '⏸' : '▶';
+        document.getElementById('anim-hyb-text').textContent = state.hybAnim ? 'Tạm dừng' : 'Chạy hoạt ảnh lai hóa';
+        if (state.hybAnim && state.hybPct >= 99) state.hybPct = 0;
+    }
+
+    function updateWireframe() {
+        state.wireframe = document.getElementById('chk-wireframe').checked;
+        rootGroup.traverse(obj => {
+            if (obj.isMesh && obj.material && obj.material.transparent) {
+                obj.material.wireframe = state.wireframe;
+            }
+        });
+    }
+
+    function toggleAutoRotate() {
+        state.autoRotate = !state.autoRotate;
+        const btn = document.getElementById('btn-autorotate');
+        document.getElementById('autorotate-text').textContent = state.autoRotate ? 'Đang tự xoay' : 'Tự xoay mô hình';
+        btn.classList.toggle('border-sky-400', state.autoRotate);
+        btn.classList.toggle('text-sky-300', state.autoRotate);
+    }
+
+    function toggleSidebar() {
+        state.sidebarOpen = !state.sidebarOpen;
+        const sb = document.getElementById('sidebar');
+        const txt = document.getElementById('sidebar-btn-text');
+        if (state.sidebarOpen) {
+            sb.style.width = '';
+            sb.classList.remove('w-0', 'border-r-0');
+            txt.textContent = 'Ẩn bảng điều khiển';
+        } else {
+            sb.classList.add('w-0', 'border-r-0');
+            txt.textContent = 'Hiện bảng điều khiển';
+        }
+        setTimeout(onWindowResize, 320);
+    }
+
+    function toggleInfoCard() {
+        state.infoExpanded = !state.infoExpanded;
+        document.getElementById('info-body').classList.toggle('hidden', !state.infoExpanded);
+        document.getElementById('info-chevron').classList.toggle('rotate-180', !state.infoExpanded);
+    }
+
+    // =========================================================================
+    // 8. MAIN ANIMATION LOOP
+    // =========================================================================
+    function animate() {
+        requestAnimationFrame(animate);
+
+        // Smooth camera damping
+        if (state.autoRotate && !camCtrl.isDragging) {
+            camCtrl.targetTheta += 0.006;
+        }
+        camCtrl.theta += (camCtrl.targetTheta - camCtrl.theta) * 0.1;
+        camCtrl.phi += (camCtrl.targetPhi - camCtrl.phi) * 0.1;
+        camCtrl.radius += (camCtrl.targetRadius - camCtrl.radius) * 0.1;
+
+        camera.position.x = camCtrl.radius * Math.sin(camCtrl.phi) * Math.sin(camCtrl.theta);
+        camera.position.y = camCtrl.radius * Math.cos(camCtrl.phi);
+        camera.position.z = camCtrl.radius * Math.sin(camCtrl.phi) * Math.cos(camCtrl.theta);
+        camera.lookAt(0, 0, 0);
+
+        // Overlap distance animation
+        if (state.tab === 'overlap' && state.overlapAnim) {
+            state.distPct += 0.7 * state.overlapAnimDir;
+            if (state.distPct >= 100) { state.distPct = 100; state.overlapAnimDir = -1; }
+            else if (state.distPct <= 0) { state.distPct = 0; state.overlapAnimDir = 1; }
+            document.getElementById('slider-dist').value = state.distPct;
+            applyOverlapDistance();
+        }
+
+        // Bond axis rotation verification
+        if (state.tab === 'overlap' && state.bondRotate && animatedParts.rightGroup) {
+            state.bondRotAngle += 0.025;
+            animatedParts.rightGroup.rotation.x = state.bondRotAngle;
+            applyOverlapDistance();
+        }
+
+        // Hybridization progress animation
+        if (state.tab === 'hybrid' && state.hybAnim) {
+            state.hybPct += 0.85;
+            if (state.hybPct >= 100) {
+                state.hybPct = 100;
+                state.hybAnim = false;
+                document.getElementById('anim-hyb-icon').textContent = '▶';
+                document.getElementById('anim-hyb-text').textContent = 'Chạy hoạt ảnh lai hóa';
+            }
+            document.getElementById('slider-hyb').value = state.hybPct;
+            applyHybridProgress();
+        }
+
+        renderer.render(scene, camera);
+        updateLabels3D();
+    }
+
+    // =========================================================================
+    // 9. BOOTSTRAP ON WINDOW LOAD
+    // =========================================================================
+    window.onload = function () {
+        initThree();
+        renderOverlapButtons();
+        renderHybridButtons();
+        selectOverlap('ss');
+        animate();
+    };
+    </script>
+</body>
+</html>
